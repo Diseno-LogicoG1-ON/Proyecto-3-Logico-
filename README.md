@@ -1,7 +1,297 @@
-# Nombre del proyecto
+# Proyecto III: Máquina expendedora digital en FPGA
+
+**Escuela de Ingeniería Electrónica — Instituto Tecnológico de Costa Rica**  
+**EL-3307 Diseño Lógico | II Semestre de 2026**  
+**Proyecto Corto 3**  
+**Integrantes:** Luis Gabriel, Óscar y Nathan  
+**Fecha límite según el enunciado:** 4 de diciembre de 2026.
+
+> **Estado de este documento:** avance de desarrollo. Se documentan los resultados comprobados del subsistema de salidas de Nathan. La integración de la máquina completa, la colocación y ruteo, las pruebas temporizadas y las pruebas físicas aún no se reportan como completadas.
 
 ## 1. Abreviaturas y definiciones
-- **FPGA**: Field Programmable Gate Arrays
+
+| Término | Significado |
+|---|---|
+| **FPGA** | *Field-Programmable Gate Array*: dispositivo reconfigurable para implementar circuitos digitales. |
+| **HDL** | *Hardware Description Language*: lenguaje de descripción de hardware. |
+| **RTL** | *Register-Transfer Level*: descripción de lógica combinacional y registros. |
+| **FSM** | *Finite-State Machine*: máquina de estados finitos. |
+| **BCD** | *Binary-Coded Decimal*: codificación decimal mediante grupos de cuatro bits. |
+| **ROM** | *Read-Only Memory*: memoria de consulta, utilizada para la conversión binario-BCD. |
+| **GPIO** | *General-Purpose Input/Output*: terminal configurable de entrada o salida. |
+| **LUT** | *Look-Up Table*: recurso lógico de la FPGA. |
+| **PnR** | *Place and Route*: colocación y ruteo. |
+| **VCD** | *Value Change Dump*: registro de cambios de señales para su visualización en GTKWave. |
+| **Testbench** | Banco de pruebas que genera estímulos y comprueba el comportamiento de módulos. |
+| **Antirrebote** | Filtrado de cambios mecánicos rápidos de pulsadores. |
+| **Multiplexación** | Activación secuencial de varios dígitos que comparten las líneas de segmentos. |
+
+## 2. Introducción
+
+Este proyecto plantea la implementación de una **máquina expendedora digital** en la FPGA **Tang Nano 9K**, descrita en **SystemVerilog** y sincronizada con el reloj integrado de **27 MHz**. La máquina permite seleccionar uno de tres productos —**A (₡150), B (₡275) y C (₡400)**—, introducir una cantidad de monedas de **₡100** y controlar la entrega del producto, la devolución de dinero y el estado del inventario.
+
+El diseño se divide en el acondicionamiento de entradas, el control de estados y la ruta de datos, y el subsistema de salidas. Este último reutiliza módulos del Proyecto Corto 2 para convertir valores binarios a BCD, multiplexar un display de cuatro dígitos y añadir indicadores LED.
+
+## 3. Objetivos
+
+### 3.1. Objetivo general
+
+Desarrollar y verificar una máquina expendedora sincrónica basada en FPGA que gestione selección de producto, crédito, entrega, devolución e indicadores de disponibilidad.
+
+### 3.2. Objetivos específicos
+
+- Sincronizar y acondicionar las entradas externas de switches y pulsadores.
+- Implementar el control de estados, el crédito, los cálculos y el inventario de productos.
+- Reutilizar la conversión binario-BCD y la multiplexación de cuatro dígitos del Proyecto Corto 2.
+- Mostrar el producto seleccionado, el crédito ingresado y el resultado de una transacción mediante distintos modos de visualización.
+- Indicar entrega, agotamiento y devolución mediante siete LEDs externos.
+- Verificar mediante testbenches RTL, síntesis y, posteriormente, las etapas de implementación y comprobación física.
+
+## 4. Desarrollo
+
+### 4.1. Requerimientos y alcance
+
+| Elemento | Descripción | Estado |
+|---|---|---|
+| Plataforma | Tang Nano 9K, reloj de 27 MHz | Definida |
+| Productos | A = ₡150; B = ₡275; C = ₡400 | Definidos para el control |
+| Entrada monetaria | Monedas de ₡100 | Interfaz propuesta |
+| Selección | `PROD_SEL[1:0]` | Interfaz propuesta |
+| Cantidad de monedas | `IN_COINS[2:0]` | Interfaz propuesta; representa 0–7 monedas |
+| Control | `START`, `RESTART` y reset global | Integración pendiente |
+| Visualización | Display de cuatro dígitos de siete segmentos | Pruebas RTL aprobadas |
+| Indicadores | Tres LEDs de entrega, tres de agotamiento y uno de devolución | Pruebas RTL aprobadas |
+| Síntesis del subsistema de salidas | Yosys / `synth_gowin` | Completada, 0 problemas estructurales |
+| PnR y pruebas físicas | Implementación final en placa | Pendientes |
+
+### 4.2. Organización y responsabilidades
+
+| Integrante | Responsabilidad principal |
+|---|---|
+| **Luis Gabriel** | Entradas externas, sincronización y antirrebote. |
+| **Óscar** | FSM, crédito, cálculos, inventario e integración de control. |
+| **Nathan** | Conversión BCD, display, multiplexación, LEDs, simulación y síntesis del subsistema de salidas. |
+| **Equipo** | Integración total, validación de pines, pruebas físicas y documentación final. |
+
+### 4.3. Estructura de archivos de trabajo
+
+La siguiente relación muestra los archivos involucrados en la parte de salidas y los dos módulos de entrada compartidos por el equipo; no constituye todavía un listado exhaustivo del repositorio definitivo.
+
+```text
+src/
+├── build/
+│   ├── Makefile
+│   └── bcdtable.txt
+├── constr/
+│   └── expendedora.cst             # Propuesta pendiente de validar
+├── design/
+│   ├── bcd_converter.sv
+│   ├── rom_reg.sv
+│   ├── disp_hex_mux.sv
+│   ├── seven_seg_defs.sv
+│   ├── selector_visualizacion.sv
+│   ├── display_top.sv
+│   ├── leds_estado.sv
+│   ├── salidas_top.sv
+│   ├── sincronizador.sv
+│   └── debouncer.sv
+└── sim/
+    ├── tb_display_top.sv
+    ├── tb_leds_estado.sv
+    └── tb_salidas_top.sv
+```
+
+### 4.4. Subsistema de entradas — Luis Gabriel
+
+**Estado:** se recibieron los archivos `sincronizador.sv` y `debouncer.sv`; la integración del acondicionamiento de entradas con la FSM todavía está pendiente de comprobar.
+
+- `sincronizador.sv` contiene dos flip-flops tipo D en cascada para disminuir el riesgo de metastabilidad al incorporar una entrada externa al dominio de reloj.
+- `debouncer.sv` define el módulo `DeBounce`, que combina sincronización y un contador de antirrebote. Su parámetro por defecto es `N = 21`; con 27 MHz equivale aproximadamente a **38,84 ms** de filtrado según la expresión `2^(N-1)/f_clk`.
+- El módulo `DeBounce` emplea la entrada `n_reset` activa en bajo y su salida `DB_out` es un **nivel estable**, no un pulso de un ciclo.
+
+**Pendiente — Luis Gabriel/equipo:** conexiones definitivas, testbenches, eventos únicos de pulsador y validación con la FSM.
+
+### 4.5. Subsistema de control, cálculo e inventario — Óscar
+
+**Estado:** pendiente de incorporar código, diagramas, interfaz definitiva y evidencias del responsable.
+
+El controlador debe determinar si la cantidad ingresada permite una compra, si corresponde devolver dinero y si existen unidades disponibles del producto seleccionado. Su interfaz con el subsistema de salidas deberá suministrar las señales de crédito, resultado, modo de presentación e indicadores.
+
+### 4.6. Subsistema de visualización e indicadores — Nathan
+
+**Estado:** diseño, pruebas RTL y síntesis independiente de `salidas_top.sv` completados. Integración con el controlador, PnR y montaje físico pendientes.
+
+#### 4.6.1. Conversión binario a BCD
+
+Se reutilizaron `bcd_converter.sv` y `rom_reg.sv` del Proyecto Corto 2, junto con el archivo `bcdtable.txt`. El conversor se parametriza para recibir **10 bits binarios** y entregar **12 bits BCD** correspondientes a centenas, decenas y unidades. La tabla contempla los valores de 0 a 999, y contiene posiciones adicionales hasta completar 1024 direcciones.
+
+#### 4.6.2. Selector de visualización
+
+Se desarrolló `selector_visualizacion.sv` para elegir, según `modo[1:0]`, el contenido mostrado por el display:
+
+| `modo` | Contenido |
+|---|---|
+| `00` | Código del producto (`A`, `B` o `C`) |
+| `01` | Crédito ingresado |
+| `10` | Resultado: vuelto o devolución |
+| `11` | Display apagado |
+
+El selector es combinacional. Recibe valores de crédito y resultado de 10 bits y genera señales de control para la visualización.
+
+#### 4.6.3. Display de cuatro dígitos
+
+`display_top.sv` integra el selector, el conversor BCD y `disp_hex_mux.sv`. Los valores numéricos se separan en centenas, decenas y unidades; se eliminan los ceros iniciales innecesarios. Cuando se selecciona la visualización de producto, se presenta el código hexadecimal correspondiente a `A`, `B` o `C`.
+
+La multiplexación utiliza un contador de **18 bits** para el funcionamiento previsto en la FPGA. Con un reloj de **27 MHz**, el ciclo completo de cuatro dígitos se repite aproximadamente a **103 Hz**. En los testbenches se redujo el parámetro de refresco para facilitar la observación de las transiciones.
+
+#### 4.6.4. LEDs indicadores
+
+`leds_estado.sv` controla siete salidas:
+
+- `led_entrega[2:0]`: identifica la entrega de los productos A, B y C.
+- `led_agotado[2:0]`: refleja el estado de agotamiento de los productos.
+- `led_devolucion`: indica una operación de devolución.
+
+Los indicadores se implementaron como salidas activas en alto. Los tiempos durante los cuales deben permanecer encendidos dependerán de la FSM definitiva.
+
+#### 4.6.5. Integración del subsistema
+
+El módulo `salidas_top.sv` reúne el display y los LEDs. Su interfaz actualmente contempla:
+
+| Entrada | Ancho | Función |
+|---|---:|---|
+| `clk` | 1 | Reloj del sistema |
+| `reset` | 1 | Reinicio interno activo en alto |
+| `modo` | 2 | Selección del contenido del display |
+| `producto` | 4 | Código del producto en hexadecimal |
+| `credito` | 10 | Crédito en colones |
+| `resultado` | 10 | Vuelto o devolución |
+| `entregar` | 1 | Señal de entrega |
+| `devolver` | 1 | Señal de devolución |
+| `agotados` | 3 | Indicadores de productos agotados |
+
+Las salidas son `dig_sel[3:0]`, `seg[6:0]`, `led_entrega[2:0]`, `led_agotado[2:0]` y `led_devolucion`.
+
+## 5. Simulación funcional
+
+### 5.1. Pruebas RTL del subsistema de salidas
+
+Se ejecutaron los testbenches mediante **Icarus Verilog**. Los resultados reportados fueron:
+
+| Testbench | Casos aprobados | Errores |
+|---|---:|---:|
+| `tb_display_top.sv` | 8 | 0 |
+| `tb_leds_estado.sv` | 9 | 0 |
+| `tb_salidas_top.sv` | 5 | 0 |
+| **Total** | **22** | **0** |
+
+Los casos incluyeron selección de productos A, B y C, presentación de crédito, resultados de 0, 50 y 300 colones, apagado del display y activación de LEDs de entrega, devolución y agotamiento.
+
+### 5.2. Formas de onda con GTKWave
+
+Se generó `tb_salidas_top.vcd` para observar las transiciones de las principales señales del subsistema. Se verificó el avance del contador de refresco (`q_reg`), la selección de los dígitos (`dig_sel`), los patrones de segmentos (`seg`) y la activación de los indicadores LED. En la simulación integrada se empleó una configuración reducida del contador de refresco (`N = 4`) para acelerar el barrido.
+
+<!-- PENDIENTE: guardar la captura real en una carpeta del repositorio y actualizar esta ruta. -->
+<!-- ![Formas de onda del subsistema de salidas](imagenes/simulaciones/tb_salidas_top.png) -->
+
+### 5.3. Comandos empleados
+
+Desde `src/build`:
+
+```powershell
+iverilog -g2012 -s tb_salidas_top -I ../design -o sim_salidas ../sim/tb_salidas_top.sv ../design/salidas_top.sv ../design/display_top.sv ../design/leds_estado.sv ../design/selector_visualizacion.sv ../design/disp_hex_mux.sv ../design/bcd_converter.sv ../design/rom_reg.sv
+vvp sim_salidas
+gtkwave tb_salidas_top.vcd
+```
+
+> El archivo `bcdtable.txt` debe estar disponible en el directorio desde el cual se ejecuta la simulación.
+
+## 6. Síntesis y recursos de FPGA
+
+### 6.1. Herramientas
+
+| Herramienta | Uso |
+|---|---|
+| **Icarus Verilog** | Compilación y pruebas RTL |
+| **GTKWave** | Visualización de archivos VCD |
+| **Yosys** | Síntesis para FPGA Gowin |
+| **nextpnr-gowin** | PnR, pendiente |
+| **gowin_pack** | Generación de bitstream, pendiente |
+| **openFPGALoader** | Programación de placa, pendiente |
+| **Git/GitHub** | Gestión de archivos y documentación |
+
+### 6.2. Síntesis de `salidas_top.sv`
+
+Se ajustó temporalmente el Makefile para usar `TOP_DESIGN = salidas_top` y `PROYECT = salidas`. La lectura de fuentes incluyó la ruta `-I../design`. Se ejecutó:
+
+```powershell
+make synth
+Get-Content .\synthesis_tangnano9k.log -Tail 40
+```
+
+El reporte de Yosys confirmó que el módulo principal fue `salidas_top`, se generó la salida JSON y el paso `CHECK` concluyó con **0 problemas**.
+
+| Estadística | Resultado |
+|---|---:|
+| Señales (*wires*) | 788 |
+| Bits de señales | 1116 |
+| Celdas totales | **892** |
+| Flip-flops `DFFR` | **29** |
+| Celdas `ALU` | 18 |
+| `LUT1` | 181 |
+| `LUT2` | 31 |
+| `LUT3` | 27 |
+| `LUT4` | 199 |
+| Multiplexores `MUX2_LUT5` a `MUX2_LUT8` | 354 |
+| `IBUF` | 33 |
+| `OBUF` | 18 |
+| Memorias remanentes tras el mapeo | 0 |
+| Problemas reportados por `CHECK` | **0** |
+
+Los **29 flip-flops** son coherentes con los 18 bits del contador de refresco y los 11 bits registrados de las salidas del display. El informe corresponde solamente al subsistema de salidas; no determina aún el consumo de recursos ni el cumplimiento temporal de la máquina completa.
+
+<!-- PENDIENTE: insertar captura del reporte Yosys, una vez guardada en el repositorio. -->
+
+### 6.3. Restricciones y montaje
+
+Se preparó una **propuesta** de restricciones denominada `expendedora.cst`, que reserva pines para entradas, cuatro selecciones de dígito, siete segmentos y siete indicadores LED. Antes de programar la placa, deben comprobarse la accesibilidad de los GPIO, las funciones periféricas compartidas, la compatibilidad eléctrica, los nombres definitivos del módulo superior y el resultado de PnR.
+
+El display previsto es de cuatro dígitos y cátodo común; se contempla utilizar cuatro transistores NPN para seleccionar los dígitos, resistencias limitadoras de corriente y siete LEDs externos de indicación.
+
+**Estado:** montaje físico y PnR no realizados todavía.
+
+## 7. Integración general pendiente
+
+Para conectar el subsistema de salidas a la máquina completa es necesario acordar con Óscar las definiciones finales de `modo`, `producto`, `credito`, `resultado`, `entregar`, `devolver` y `agotados`. También debe verificarse la integración del sincronizador y el antirrebote aportados por Luis Gabriel.
+
+Quedan pendientes la simulación de transacciones completas, las verificaciones temporizadas exigidas por el curso, PnR, bitstream y montaje en placa.
+
+## 8. Dificultades encontradas
+
+| Incidencia | Causa identificada | Acción y resultado |
+|---|---|---|
+| Primera síntesis falló al leer la ROM | `rom_reg.sv` tenía el parámetro predeterminado `fileName = "dataFile"`, inexistente en el directorio de trabajo | Se cambió el valor predeterminado a `"bcdtable.txt"` y Yosys logró leer los archivos. |
+| Error `Selection ".json" did not match any module` | Espacio sobrante en la expansión de `PROYECT` del Makefile | Se eliminó el espacio / se aplicó `$(strip ${PROYECT})` y la síntesis finalizó. |
+| Advertencias de simulación de Icarus | Avisos de compatibilidad de `always_*` y lectura de ROM | Las pruebas RTL terminaron correctamente; las advertencias no se interpretaron como validación post-síntesis. |
+| Integración física aún no realizada | El módulo principal de control todavía no estaba disponible | Se sintetizó de manera independiente `salidas_top.sv` para avanzar sin agregar módulos temporales. |
+
+## 9. Conclusiones parciales
+
+El subsistema de salidas de la máquina expendedora se diseñó mediante una arquitectura modular que reutiliza bloques del Proyecto Corto 2. Las simulaciones RTL de visualización, indicadores LED e integración del subsistema concluyeron con **22 pruebas aprobadas y ningún error reportado**.
+
+La síntesis independiente de `salidas_top.sv` mediante Yosys se completó con **892 celdas**, **29 flip-flops `DFFR`** y **cero problemas en el paso `CHECK`**. Estos resultados respaldan el funcionamiento a nivel RTL y la posibilidad de sintetizar el bloque, pero no constituyen todavía evidencia del funcionamiento físico de la máquina completa.
+
+**Pendiente — equipo:** agregar los resultados definitivos de la FSM, el cálculo de vuelto/devolución, el inventario, la integración, el PnR, las mediciones y las conclusiones finales.
+
+
+
+
+
+
+
+
+
+
 
 ## 2. Referencias
 [0] David Harris y Sarah Harris. *Digital Design and Computer Architecture. RISC-V Edition.* Morgan Kaufmann, 2022. ISBN: 978-0-12-820064-3
