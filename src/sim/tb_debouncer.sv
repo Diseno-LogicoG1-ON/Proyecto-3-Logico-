@@ -1,7 +1,7 @@
 `timescale 1ns / 100ps
 
 module tb_DeBounce #(
-    parameter FINALIZAR = 1 // 0 cuando se ejecuta dentro de top_tb.
+    parameter FINALIZAR = 1 // 0 para el top
 ) (
     output logic pruebas_terminadas = 1'b0
 );
@@ -21,7 +21,7 @@ module tb_DeBounce #(
         .DB_out(DB_out)
     );
 
-    // Reloj de aproximadamente 27 MHz (periodo de 37 ns)
+    // Reloj de aproximadamente 27 MHz
     initial clk = 0;
     always #18.5 clk = ~clk;
 
