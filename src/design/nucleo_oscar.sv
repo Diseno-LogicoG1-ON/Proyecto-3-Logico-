@@ -134,7 +134,7 @@ module nucleo_oscar (
 
         // Borramos el resultado al empezar otra compra
         // o al usar RESTART despues de una entrega.
-        else if (inicio_compra || (entregar && restart)) begin
+        else if (inicio_compra || ((entregar || devolver) && restart)) begin
             resultado <= 10'd0;
             entregar  <= 1'b0;
             devolver  <= 1'b0;
