@@ -1,0 +1,110 @@
+
+# RELOJ DE 27 MHz
+IO_LOC "clk" 52;
+IO_PORT "clk" IO_TYPE=LVCMOS33 PULL_MODE=UP;
+
+# RESET GLOBAL - BOTON S1 ACTIVO EN BAJO
+IO_LOC "reset" 3;
+IO_PORT "reset" IO_TYPE=LVCMOS18 PULL_MODE=UP;
+
+# SELECCION DE PRODUCTO
+IO_LOC "PROD_SEL[0]" 55;
+IO_PORT "PROD_SEL[0]" IO_TYPE=LVCMOS33 PULL_MODE=DOWN;
+
+IO_LOC "PROD_SEL[1]" 56;
+IO_PORT "PROD_SEL[1]" IO_TYPE=LVCMOS33 PULL_MODE=DOWN;
+
+# CANTIDAD DE MONEDAS
+IO_LOC "IN_COINS[0]" 51;
+IO_PORT "IN_COINS[0]" IO_TYPE=LVCMOS33 PULL_MODE=DOWN;
+
+IO_LOC "IN_COINS[1]" 53;
+IO_PORT "IN_COINS[1]" IO_TYPE=LVCMOS33 PULL_MODE=DOWN;
+
+IO_LOC "IN_COINS[2]" 54;
+IO_PORT "IN_COINS[2]" IO_TYPE=LVCMOS33 PULL_MODE=DOWN;
+
+# PULSADORES
+IO_LOC "START" 57;
+IO_PORT "START" IO_TYPE=LVCMOS33 PULL_MODE=DOWN;
+
+IO_LOC "RESTART" 42;
+IO_PORT "RESTART" IO_TYPE=LVCMOS33 PULL_MODE=DOWN;
+
+# SWITCH EXTRA DEL DISPLAY
+IO_LOC "DISP_SEL" 48;
+IO_PORT "DISP_SEL" IO_TYPE=LVCMOS33 PULL_MODE=DOWN;
+
+# ==============================================
+# DISPLAY - SELECCION DE DIGITOS
+# ==============================================
+
+IO_LOC "dig_sel[0]" 34;
+IO_PORT "dig_sel[0]" IO_TYPE=LVCMOS33;
+
+IO_LOC "dig_sel[1]" 40;
+IO_PORT "dig_sel[1]" IO_TYPE=LVCMOS33;
+
+IO_LOC "dig_sel[2]" 35;
+IO_PORT "dig_sel[2]" IO_TYPE=LVCMOS33;
+
+IO_LOC "dig_sel[3]" 41;
+IO_PORT "dig_sel[3]" IO_TYPE=LVCMOS33;
+
+# ==============================================
+# DISPLAY - SIETE SEGMENTOS
+# ==============================================
+
+IO_LOC "seg[0]" 33;
+IO_PORT "seg[0]" IO_TYPE=LVCMOS33;
+
+IO_LOC "seg[1]" 30;
+IO_PORT "seg[1]" IO_TYPE=LVCMOS33;
+
+IO_LOC "seg[2]" 29;
+IO_PORT "seg[2]" IO_TYPE=LVCMOS33;
+
+IO_LOC "seg[3]" 28;
+IO_PORT "seg[3]" IO_TYPE=LVCMOS33;
+
+IO_LOC "seg[4]" 27;
+IO_PORT "seg[4]" IO_TYPE=LVCMOS33;
+
+IO_LOC "seg[5]" 26;
+IO_PORT "seg[5]" IO_TYPE=LVCMOS33;
+
+IO_LOC "seg[6]" 25;
+IO_PORT "seg[6]" IO_TYPE=LVCMOS33;
+
+# ==============================================
+# LEDS DE ENTREGA
+# ==============================================
+
+IO_LOC "led_entrega[0]" 36;
+IO_PORT "led_entrega[0]" IO_TYPE=LVCMOS33;
+
+IO_LOC "led_entrega[1]" 37;
+IO_PORT "led_entrega[1]" IO_TYPE=LVCMOS33;
+
+IO_LOC "led_entrega[2]" 38;
+IO_PORT "led_entrega[2]" IO_TYPE=LVCMOS33;
+
+# ==============================================
+# LEDS DE AGOTAMIENTO
+# ==============================================
+
+IO_LOC "led_agotado[0]" 39;
+IO_PORT "led_agotado[0]" IO_TYPE=LVCMOS33;
+
+IO_LOC "led_agotado[1]" 76;
+IO_PORT "led_agotado[1]" IO_TYPE=LVCMOS33;
+
+IO_LOC "led_agotado[2]" 77;
+IO_PORT "led_agotado[2]" IO_TYPE=LVCMOS33;
+
+# ==============================================
+# LED DE DEVOLUCION
+# ==============================================
+
+IO_LOC "led_devolucion" 63;
+IO_PORT "led_devolucion" IO_TYPE=LVCMOS33;
