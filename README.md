@@ -216,23 +216,26 @@ gtkwave tb_salidas_top.vcd
 
 > El archivo `bcdtable.txt` debe estar disponible en el directorio desde el cual se ejecuta la simulación.
 
+
 ## 6. Síntesis y recursos de FPGA
 
 ### 6.1. Herramientas
 
 | Herramienta | Uso |
 |---|---|
-| **Icarus Verilog** | Compilación y pruebas RTL |
-| **GTKWave** | Visualización de archivos VCD |
-| **Yosys** | Síntesis para FPGA Gowin |
-| **nextpnr-gowin** | PnR, pendiente |
-| **gowin_pack** | Generación de bitstream, pendiente |
-| **openFPGALoader** | Programación de placa, pendiente |
-| **Git/GitHub** | Gestión de archivos y documentación |
+| Icarus Verilog | Compilación y pruebas RTL |
+| GTKWave | Visualización de archivos VCD |
+| Yosys | Síntesis para FPGA Gowin |
+| nextpnr-gowin | Colocación, ruteo y análisis temporal |
+| gowin_pack | Generación del bitstream |
+| openFPGALoader | Programación de la FPGA Tang Nano 9K |
+| Git/GitHub | Gestión de archivos y documentación |
 
 ### 6.2. Síntesis de `salidas_top.sv`
 
-Se ajustó temporalmente el Makefile para usar `TOP_DESIGN = salidas_top` y `PROYECT = salidas`. La lectura de fuentes incluyó la ruta `-I../design`. Se ejecutó:
+Se ajustó temporalmente el Makefile para usar `TOP_DESIGN = salidas_top` y `PROYECT = salidas`. La lectura de fuentes incluyó la ruta `../design`.
+
+Se ejecutó:
 
 ```powershell
 make synth
@@ -243,32 +246,130 @@ El reporte de Yosys confirmó que el módulo principal fue `salidas_top`, se gen
 
 | Estadística | Resultado |
 |---|---:|
-| Señales (*wires*) | 788 |
+| Señales (wires) | 788 |
 | Bits de señales | 1116 |
-| Celdas totales | **892** |
-| Flip-flops `DFFR` | **29** |
-| Celdas `ALU` | 18 |
-| `LUT1` | 181 |
-| `LUT2` | 31 |
-| `LUT3` | 27 |
-| `LUT4` | 199 |
-| Multiplexores `MUX2_LUT5` a `MUX2_LUT8` | 354 |
-| `IBUF` | 33 |
-| `OBUF` | 18 |
+| Celdas totales | 892 |
+| Flip-flops DFFR | 29 |
+| Celdas ALU | 18 |
+| LUT1 | 181 |
+| LUT2 | 31 |
+| LUT3 | 27 |
+| LUT4 | 199 |
+| Multiplexores MUX2_LUT5 a MUX2_LUT8 | 354 |
+| IBUF | 33 |
+| OBUF | 18 |
 | Memorias remanentes tras el mapeo | 0 |
-| Problemas reportados por `CHECK` | **0** |
+| Problemas reportados por CHECK | 0 |
 
-Los **29 flip-flops** son coherentes con los 18 bits del contador de refresco y los 11 bits registrados de las salidas del display. El informe corresponde solamente al subsistema de salidas; no determina aún el consumo de recursos ni el cumplimiento temporal de la máquina completa.
+Los 29 flip-flops son coherentes con los 18 bits del contador de refresco y los 11 bits registrados de las salidas del display.
 
-<!-- PENDIENTE: insertar captura del reporte Yosys, una vez guardada en el repositorio. -->
+Este informe corresponde exclusivamente al subsistema de salidas y no representa el consumo total de recursos del sistema integrado.
 
 ### 6.3. Restricciones y montaje
 
-Se preparó una **propuesta** de restricciones denominada `expendedora.cst`, que reserva pines para entradas, cuatro selecciones de dígito, siete segmentos y siete indicadores LED. Antes de programar la placa, deben comprobarse la accesibilidad de los GPIO, las funciones periféricas compartidas, la compatibilidad eléctrica, los nombres definitivos del módulo superior y el resultado de PnR.
+Se elaboró el archivo de restricciones `expendedora.cst` para asignar los pines de la FPGA Tang Nano 9K a las entradas y salidas del sistema.
 
-El display previsto es de cuatro dígitos y cátodo común; se contempla utilizar cuatro transistores NPN para seleccionar los dígitos, resistencias limitadoras de corriente y siete LEDs externos de indicación.
+Las restricciones contemplan:
 
-**Estado:** montaje físico y PnR no realizados todavía.
+- Reloj principal de 27 MHz.
+- Reset global activo en bajo.
+- Dos entradas de selección de producto.
+- Tres entradas para la cantidad de monedas.
+- Pulsadores START y RESTART.
+- Entrada adicional `DISP_SEL` para seleccionar el contenido del display.
+- Cuatro señales de selección de dígitos.
+- Siete señales de segmentos.
+- Siete salidas para los indicadores LED.
+
+Para el montaje físico se utilizó un display **5643AS-1 de cuatro dígitos y cátodo común**, junto con cuatro transistores NPN **2N2222** para seleccionar los dígitos. Se incorporaron resistencias de 220 Ω para los segmentos, resistencias de 1 kΩ para las bases de los transistores y resistencias limitadoras para los siete LEDs externos, realizando el montaje sobre la protoboard, conectando los periféricos a los GPIO definidos en `expendedora.cst`.
+
+### 6.4. Síntesis del sistema integrado
+
+Después de completar las pruebas individuales de los subsistemas, se realizó la integración de los módulos desarrollados por los integrantes del equipo mediante `top_expendedora.sv`.
+
+Este módulo conecta la captura y acondicionamiento de entradas, el núcleo de control y el subsistema de visualización e indicadores.
+
+Se configuró el Makefile con:
+
+```makefile
+TOP_DESIGN = top_expendedora
+PROYECT = expendedora
+```
+
+Posteriormente, se ejecutó:
+
+```powershell
+make synth
+```
+
+La síntesis se completó correctamente mediante Yosys. El proceso generó el archivo JSON utilizado por nextpnr-gowin y el paso `CHECK` finalizó sin problemas reportados.
+
+Antes de la implementación física, el sistema integrado fue evaluado mediante un testbench que completó **32 verificaciones exitosas de 32 realizadas**, incluyendo selección de productos, cálculo del vuelto, devolución, control del inventario y funcionamiento de las señales de salida.
+
+### 6.5. Colocación, ruteo y generación del bitstream
+
+Con la síntesis completada, se ejecutó el proceso de colocación y ruteo mediante nextpnr-gowin:
+
+```powershell
+make pnr
+```
+
+El proceso utilizó las restricciones definidas en `expendedora.cst` y la frecuencia objetivo de 27 MHz.
+
+El reporte de análisis temporal mostró:
+
+| Parámetro | Resultado |
+|---|---|
+| FPGA | Tang Nano 9K |
+| Dispositivo | GW1NR-LV9QN88PC6/I5 |
+| Frecuencia objetivo | 27.00 MHz |
+| Frecuencia máxima estimada | 34.14 MHz |
+| Cumplimiento de frecuencia | PASS |
+| Errores de PnR | 0 |
+| Finalización del proceso | Normal |
+
+La frecuencia máxima estimada de **34.14 MHz** supera la frecuencia requerida de **27 MHz**, por lo que el diseño cumplió la restricción temporal evaluada durante el proceso de colocación y ruteo.
+
+En el reporte inicial se registraron 21 advertencias asociadas con líneas de comentarios del archivo de restricciones. Estas advertencias no impidieron completar el proceso de implementación.
+
+Posteriormente, se ejecutó:
+
+```powershell
+make bitstream
+```
+
+Mediante `gowin_pack` se generó el archivo:
+
+```text
+expendedora_tangnano9k.fs
+```
+
+El archivo obtenido tuvo un tamaño de **2 070 048 bytes** y se utilizó para programar la FPGA.
+
+### 6.6. Programación y validación física
+
+La programación de la Tang Nano 9K se realizó mediante `openFPGALoader`, utilizando el bitstream generado durante la implementación.
+
+Durante las pruebas físicas se verificó el funcionamiento conjunto de los subsistemas, incluyendo:
+
+- Selección y visualización de los productos A, B y C.
+- Captura de la cantidad de monedas ingresadas.
+- Funcionamiento de los pulsadores START y RESTART.
+- Visualización del crédito ingresado.
+- Cálculo y visualización del vuelto.
+- Entrega de productos cuando el crédito es suficiente.
+- Devolución del crédito en operaciones no completadas.
+- Actualización del inventario después de cada compra.
+- Identificación de productos agotados.
+- Activación de los indicadores LED de entrega, devolución y agotamiento.
+- Restablecimiento del inventario mediante el reset global.
+
+Los resultados permitieron comprobar el funcionamiento del sistema integrado en hardware real.
+
+La principal corrección realizada durante esta etapa fue el ajuste físico del orden de los dígitos del display. Después de corregir el cableado, se verificó que los valores numéricos se visualizaran en el orden correcto.
+
+Con ello, se completaron las etapas de simulación RTL, síntesis, colocación y ruteo, generación del bitstream, programación de la FPGA y validación física de la máquina expendedora.
+
 
 ## 7. Integración general pendiente
 
