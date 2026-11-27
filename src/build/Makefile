@@ -6,7 +6,7 @@ FAMILY = GW1N-9C
 DEVICE = GW1NR-LV9QN88PC6/I5
 
 #Nombre del proyecto... Acá ponen el nombre que deseen.
-PROYECT = 
+PROYECT = expendedora
 
 #Fuentes de diseno
 SOURCES := $(wildcard ../design/*.v ../design/*.sv) #Todas las fuentes .v o .sv que estan en design
@@ -15,18 +15,18 @@ SOURCES := $(wildcard ../design/*.v ../design/*.sv) #Todas las fuentes .v o .sv 
 
 #Fuente de simulacion
 #aca va el testbench que quieran simular
-TESTBENCH = ../sim/TB.sv
+TESTBENCH = ../sim/tb_salidas_top.sv
 
 # Constraints para el proyecto
 #aca va el archivo de constraints del proyecto
-CONSTRAINTS = ../constr/CONSTRAINTS.cst
+CONSTRAINTS = ../constr/expendedora.cst
 
 #el top se indica sin la extension .v, esto hace referencia al nombre que le pusieron al módulo y no al archivo en si.
-TOP_DESIGN = 
-TOP_TB     = 
+TOP_DESIGN = top_expendedora
+TOP_TB = tb_salidas_top
 
 #nombre del vcd que va a generar el tb
-VCD_FILE = 
+VCD_FILE = tb_salidas_top.vcd
 
 
 all: synth pnr bitstream load
@@ -34,7 +34,8 @@ all: synth pnr bitstream load
 # Synthesis
 synth: ${SOURCES}
 	@echo "Ejecutando la sintesis..."
-	@yosys -p "read_verilog -sv ${SOURCES}; synth_gowin -top ${TOP_DESIGN} -json ${PROYECT}.json" > synthesis_${BOARD}.log 2>&1 
+	@yosys -p "read_verilog -sv -I../design ${SOURCES}; synth_gowin -top ${TOP_DESIGN} -json $(strip ${PROYECT}).json" > synthesis_${BOARD}.log 2>&1
+#@yosys -p "read_verilog -sv -I../design ${SOURCES}; synth_gowin -top ${TOP_DESIGN} -json ${PROYECT}.json" > synthesis_${BOARD}.log 2>&1 
 	@echo "COMPLETADO"
 
 # Place and Route
@@ -50,10 +51,14 @@ bitstream: ${PROYECT}_pnr.json
 	@echo "COMPLETADO"
 		
 #Generar vcd con icarus verilog
+#test: ${SOURCES} ${TESTBENCH}
+#	@iverilog -o ${PROYECT}_test.o -s ${TOP_TB} -g2005-sv ${TESTBENCH} ${SOURCES}
+#	@vvp ${PROYECT}_test.o 
+# Generar VCD con Icarus Verilog
 test: ${SOURCES} ${TESTBENCH}
-	@iverilog -o ${PROYECT}_test.o -s ${TOP_TB} -g2005-sv ${TESTBENCH} ${SOURCES}
-	@vvp ${PROYECT}_test.o 
-	
+	@iverilog -g2012 -I../design -I../sim -o ${PROYECT}_test.o -s ${TOP_TB} ${TESTBENCH} ${SOURCES}
+	@vvp ${PROYECT}_test.o
+
 #Visualizar los diagramas de tiempo con GTKWave
 wv: ${VCD_FILE}
 	gtkwave ${VCD_FILE} 
