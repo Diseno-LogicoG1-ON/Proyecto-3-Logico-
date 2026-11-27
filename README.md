@@ -75,30 +75,53 @@ Desarrollar y verificar una máquina expendedora sincrónica basada en FPGA que 
 
 ### 4.3. Estructura de archivos de trabajo
 
-La siguiente relación muestra los archivos involucrados en la parte de salidas y los dos módulos de entrada compartidos por el equipo; no constituye todavía un listado exhaustivo del repositorio definitivo.
+El proyecto se organiza en directorios separados para los módulos de diseño, los archivos de simulación, las restricciones de pines y los archivos generados durante la implementación.
+
+La estructura de trabajo utilizada para la integración de la máquina expendedora es la siguiente:
 
 ```text
 src/
 ├── build/
 │   ├── Makefile
-│   └── bcdtable.txt
+│   ├── bcdtable.txt
+│   ├── expendedora.json
+│   ├── expendedora_tangnano9k.fs
+│   ├── synthesis_tangnano9k.log
+│   └── pnr_tangnano9k.log
+│
 ├── constr/
-│   └── expendedora.cst             # Propuesta pendiente de validar
+│   └── expendedora.cst
+│
 ├── design/
-│   ├── bcd_converter.sv
-│   ├── rom_reg.sv
+│   ├── top_expendedora.sv
+│   │
+│   ├── control_botones.sv
+│   ├── captura_entradas.sv
+│   ├── debouncer.sv
+│   ├── detector_flanco.sv
+│   ├── sincronizador.sv
+│   ├── generador_pulsos.sv
+│   │
+│   ├── nucleo_oscar.sv
+│   ├── control_fsm.sv
+│   ├── registros_compra.sv
+│   ├── aritmetica_compra.sv
+│   ├── inventario.sv
+│   │
+│   ├── salidas_top.sv
+│   ├── display_top.sv
+│   ├── selector_visualizacion.sv
 │   ├── disp_hex_mux.sv
 │   ├── seven_seg_defs.sv
-│   ├── selector_visualizacion.sv
-│   ├── display_top.sv
-│   ├── leds_estado.sv
-│   ├── salidas_top.sv
-│   ├── sincronizador.sv
-│   └── debouncer.sv
+│   ├── bcd_converter.sv
+│   ├── rom_reg.sv
+│   └── leds_estado.sv
+│
 └── sim/
     ├── tb_display_top.sv
     ├── tb_leds_estado.sv
-    └── tb_salidas_top.sv
+    ├── tb_salidas_top.sv
+    └── tb_top_expendedora.sv
 ```
 
 ### 4.4. Subsistema de entradas — Luis Gabriel
@@ -371,32 +394,123 @@ La principal corrección realizada durante esta etapa fue el ajuste físico del 
 Con ello, se completaron las etapas de simulación RTL, síntesis, colocación y ruteo, generación del bitstream, programación de la FPGA y validación física de la máquina expendedora.
 
 
-## 7. Integración general pendiente
 
-Para conectar el subsistema de salidas a la máquina completa es necesario acordar con Óscar las definiciones finales de `modo`, `producto`, `credito`, `resultado`, `entregar`, `devolver` y `agotados`. También debe verificarse la integración del sincronizador y el antirrebote aportados por Luis Gabriel.
+## 7. Integración general del sistema
 
-Quedan pendientes la simulación de transacciones completas, las verificaciones temporizadas exigidas por el curso, PnR, bitstream y montaje en placa.
+La integración de la máquina expendedora se realizó mediante el módulo principal `top_expendedora.sv`, encargado de conectar los subsistemas de entradas, control y salidas desarrollados por los integrantes del equipo.
+
+### 7.1. Integración de los subsistemas
+
+El sistema completo se organizó en tres bloques principales:
+
+| Subsistema | Responsable | Módulo principal | Función |
+|---|---|---|---|
+| Entradas | Luis Gabriel | `control_botones.sv` y `captura_entradas.sv` | Acondicionamiento de pulsadores y captura de producto y monedas |
+| Control | Óscar | `nucleo_oscar.sv` | FSM, cálculo del vuelto, devolución y control de inventario |
+| Salidas | Nathan | `salidas_top.sv` | Visualización de productos, crédito y resultados, además de los indicadores LED |
+
+El módulo `top_expendedora.sv` conecta los tres subsistemas y permite su funcionamiento conjunto.
+
+### 7.2. Conexión entre el controlador y las salidas
+
+Durante la integración se definió la interfaz de comunicación entre `nucleo_oscar.sv` y `salidas_top.sv`.
+
+Las señales utilizadas fueron:
+
+| Señal | Ancho | Función |
+|---|---|---|
+| `producto` | 4 bits | Código del producto seleccionado |
+| `credito` | 10 bits | Crédito ingresado |
+| `resultado` | 10 bits | Vuelto o cantidad devuelta |
+| `modo` | 2 bits | Selección del contenido mostrado |
+| `entregar` | 1 bit | Indicación de entrega |
+| `devolver` | 1 bit | Indicación de devolución |
+| `agotados` | 3 bits | Estado de agotamiento de los productos |
+
+Adicionalmente, `top_expendedora.sv` incorporó la entrada `DISP_SEL` para permitir al usuario alternar entre la visualización del producto seleccionado y el crédito ingresado antes de iniciar una compra.
+
+### 7.3. Integración de entradas y sincronización
+
+Los pulsadores START y RESTART se procesan mediante `control_botones.sv`, que utiliza antirrebote y detección de flancos para generar pulsos de control.
+
+El módulo `captura_entradas.sv` registra la selección del producto y la cantidad de monedas al iniciar una operación, permitiendo transmitir estos valores al núcleo de control.
+
+Aunque se desarrolló el archivo `sincronizador.sv`, este no fue instanciado directamente en la jerarquía final. La sincronización de los switches se implementó mediante etapas de flip-flops dentro de `top_expendedora.sv` y `captura_entradas.sv`.
+
+De forma similar, `generador_pulsos.sv` no fue instanciado en el sistema final, ya que `disp_hex_mux.sv` dispone de su propio contador para realizar la multiplexación del display.
+
+### 7.4. Verificación del sistema integrado
+
+Después de conectar los subsistemas, se desarrolló `tb_top_expendedora.sv` para comprobar el funcionamiento general mediante simulación RTL.
+
+Se evaluaron diferentes escenarios, entre ellos:
+
+- Selección de productos A, B y C.
+- Visualización del crédito ingresado.
+- Compras con crédito suficiente.
+- Cálculo del vuelto.
+- Compras con crédito insuficiente.
+- Devolución del crédito.
+- Actualización del inventario.
+- Detección de productos agotados.
+- Funcionamiento de START, RESTART y reset global.
+- Activación de los indicadores LED.
+
+El testbench integrado finalizó con **32 pruebas aprobadas de 32 realizadas**.
+
+Las señales del sistema también se inspeccionaron mediante GTKWave, utilizando el archivo VCD generado durante la simulación.
+
+### 7.5. Implementación y resultados físicos
+
+Una vez completadas las simulaciones, el diseño se sintetizó con Yosys y se implementó mediante nextpnr-gowin, cumpliendo la frecuencia objetivo de 27 MHz.
+
+Posteriormente, se generó el bitstream con gowin_pack y se programó la FPGA Tang Nano 9K mediante openFPGALoader.
+
+Durante las pruebas físicas se comprobó el funcionamiento de los tres subsistemas integrados, incluyendo la selección de productos, procesamiento de monedas, cálculo del vuelto, entrega, devolución, agotamiento de inventario y visualización mediante el display y los LEDs.
+
+Se detectó inicialmente una inversión en el orden de las centenas y unidades del display. Este problema fue corregido intercambiando las conexiones físicas correspondientes, sin modificar la lógica de control ni el código SystemVerilog.
+
+Después de realizar esta corrección, el sistema presentó el comportamiento esperado en las pruebas físicas realizadas.
+
+---
 
 ## 8. Dificultades encontradas
 
+Durante el desarrollo del proyecto se presentaron dificultades relacionadas con la síntesis, la integración de los módulos y el montaje físico.
+
 | Incidencia | Causa identificada | Acción y resultado |
 |---|---|---|
-| Primera síntesis falló al leer la ROM | `rom_reg.sv` tenía el parámetro predeterminado `fileName = "dataFile"`, inexistente en el directorio de trabajo | Se cambió el valor predeterminado a `"bcdtable.txt"` y Yosys logró leer los archivos. |
-| Error `Selection ".json" did not match any module` | Espacio sobrante en la expansión de `PROYECT` del Makefile | Se eliminó el espacio / se aplicó `$(strip ${PROYECT})` y la síntesis finalizó. |
-| Advertencias de simulación de Icarus | Avisos de compatibilidad de `always_*` y lectura de ROM | Las pruebas RTL terminaron correctamente; las advertencias no se interpretaron como validación post-síntesis. |
-| Integración física aún no realizada | El módulo principal de control todavía no estaba disponible | Se sintetizó de manera independiente `salidas_top.sv` para avanzar sin agregar módulos temporales. |
+| Primera síntesis falló al leer la ROM | `rom_reg.sv` tenía el parámetro predeterminado `fileName = "dataFile"`, inexistente en el directorio de trabajo. | Se cambió el valor predeterminado a `"bcdtable.txt"` y Yosys logró leer el archivo correctamente. |
+| Error `Selection ".json" did not match any module` | Espacio sobrante en la expansión de `PROYECT` dentro del Makefile. | Se eliminó el espacio y se aplicó `$(strip ${PROYECT})`, permitiendo completar la síntesis. |
+| Advertencias de simulación de Icarus | Avisos de compatibilidad de `always_*` y lectura de la ROM. | Se revisaron los avisos y se comprobó el funcionamiento mediante los testbenches RTL. |
+| Integración inicialmente pendiente | El módulo principal de control todavía no estaba disponible durante las primeras etapas. | Se sintetizó `salidas_top.sv` de forma independiente y posteriormente se integró con `nucleo_oscar.sv` mediante `top_expendedora.sv`. |
+| Fallos iniciales en el testbench integrado | La condición de RESTART no contemplaba correctamente la finalización por devolución. | Se ajustó la lógica correspondiente en `nucleo_oscar.sv`, permitiendo completar las 32 verificaciones del testbench. |
+| Advertencias durante el PnR | nextpnr-gowin interpretó las líneas de comentarios del archivo `.cst` como restricciones inválidas. | Se identificaron 21 advertencias asociadas con comentarios. Estas no impidieron completar el PnR ni cumplir la frecuencia objetivo. |
+| Advertencia de NumPy al generar el bitstream | La versión de NumPy utilizada por el entorno de herramientas fue compilada con MinGW-w64. | A pesar de la advertencia, gowin_pack completó el proceso y se verificó la generación del archivo `.fs`. |
+| Números invertidos en el display | Las conexiones de selección de los dígitos de centenas y unidades estaban intercambiadas. | Se intercambiaron las conexiones físicas correspondientes. Los valores `500` y `125`, que inicialmente aparecían como `005` y `521`, se visualizaron correctamente después de la corrección. |
 
-## 9. Conclusiones parciales
+Estas dificultades permitieron identificar problemas tanto de configuración de herramientas como de integración lógica y conexión física.
 
-El subsistema de salidas de la máquina expendedora se diseñó mediante una arquitectura modular que reutiliza bloques del Proyecto Corto 2. Las simulaciones RTL de visualización, indicadores LED e integración del subsistema concluyeron con **22 pruebas aprobadas y ningún error reportado**.
-
-La síntesis independiente de `salidas_top.sv` mediante Yosys se completó con **892 celdas**, **29 flip-flops `DFFR`** y **cero problemas en el paso `CHECK`**. Estos resultados respaldan el funcionamiento a nivel RTL y la posibilidad de sintetizar el bloque, pero no constituyen todavía evidencia del funcionamiento físico de la máquina completa.
-
-**Pendiente — equipo:** agregar los resultados definitivos de la FSM, el cálculo de vuelto/devolución, el inventario, la integración, el PnR, las mediciones y las conclusiones finales.
-
-
+La resolución de cada incidencia contribuyó a completar la implementación y validar el funcionamiento de la máquina expendedora en la FPGA Tang Nano 9K.
 
 
+## 9. Conclusiones finales
+
+El desarrollo de la máquina expendedora permitió implementar un sistema digital modular en la FPGA **Tang Nano 9K**, integrando los subsistemas de entradas, control y salidas. Esta arquitectura facilitó el desarrollo independiente de los módulos, su posterior integración y la verificación del funcionamiento completo del sistema.
+
+El subsistema de visualización e indicadores reutilizó componentes del Proyecto Corto 2, específicamente los módulos de conversión binario a BCD y lectura de memoria ROM. Las simulaciones RTL del display, los indicadores LED y la integración del subsistema finalizaron con **22 pruebas aprobadas y ningún error reportado**.
+
+La síntesis independiente de `salidas_top.sv` mediante Yosys se completó con **892 celdas, 29 flip-flops DFFR y cero problemas en el paso CHECK**, demostrando que el subsistema podía implementarse mediante los recursos lógicos de la FPGA.
+
+Posteriormente, los tres subsistemas se integraron mediante `top_expendedora.sv`. El sistema completo superó **32 de 32 verificaciones RTL**, incluyendo selección de productos, captura de monedas, cálculo del vuelto, devolución de crédito, control del inventario y activación de los indicadores LED.
+
+La síntesis del sistema integrado se completó correctamente y el proceso de colocación y ruteo mediante nextpnr-gowin reportó una **frecuencia máxima estimada de 34.14 MHz**, superior a la frecuencia de operación requerida de **27 MHz**. Esto permitió cumplir la restricción temporal evaluada y generar el bitstream necesario para programar la FPGA.
+
+Durante la implementación física se comprobó el funcionamiento de la máquina expendedora utilizando un display **5643AS-1 de cátodo común**, transistores **2N2222**, interruptores, pulsadores e indicadores LED. Las pruebas permitieron verificar el procesamiento de las compras, la visualización del crédito y el vuelto, las devoluciones y la actualización del inventario.
+
+Una de las principales dificultades encontradas durante las pruebas físicas fue la inversión en el orden de las centenas y unidades del display. El problema se solucionó modificando las conexiones de selección de los dígitos, sin necesidad de alterar el código SystemVerilog. Esto evidenció la importancia de complementar las simulaciones digitales con pruebas reales de hardware.
+
+Finalmente, **se logró implementar y validar físicamente la máquina expendedora**, cumpliendo las funcionalidades desarrolladas por el equipo. El proyecto permitió aplicar conocimientos de diseño lógico, máquinas de estados finitos, sistemas combinacionales y secuenciales, descripción de hardware en SystemVerilog e implementación de circuitos digitales sobre FPGA.
 
 
 
@@ -404,42 +518,12 @@ La síntesis independiente de `salidas_top.sv` mediante Yosys se completó con *
 
 
 
-## 2. Referencias
+
+
+
+
+
+## 10. Referencias
 [0] David Harris y Sarah Harris. *Digital Design and Computer Architecture. RISC-V Edition.* Morgan Kaufmann, 2022. ISBN: 978-0-12-820064-3
 
-## 3. Desarrollo
 
-### 3.0 Descripción general del sistema
-
-### 3.1 Módulo 1
-#### 1. Encabezado del módulo
-```SystemVerilog
-module mi_modulo(
-    input logic     entrada_i,      
-    output logic    salida_i 
-    );
-```
-#### 2. Parámetros
-- Lista de parámetros
-
-#### 3. Entradas y salidas:
-- `entrada_i`: descripción de la entrada
-- `salida_o`: descripción de la salida
-
-#### 4. Criterios de diseño
-Diagramas, texto explicativo...
-
-#### 5. Testbench
-Descripción y resultados de las pruebas hechas
-
-### Otros modulos
-- agregar informacion siguiendo el ejemplo anterior.
-
-
-## 4. Consumo de recursos
-
-## 5. Problemas encontrados durante el proyecto
-
-## Apendices:
-### Apendice 1:
-texto, imágen, etc
