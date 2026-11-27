@@ -119,7 +119,7 @@ El controlador debe determinar si la cantidad ingresada permite una compra, si c
 
 ### 4.6. Subsistema de visualización e indicadores — Nathan
 
-**Estado:** diseño, pruebas RTL y síntesis independiente de `salidas_top.sv` completados. Integración con el controlador, PnR y montaje físico pendientes.
+**Estado:** diseño, pruebas RTL, síntesis independiente, integración con el controlador, implementación en FPGA y validación física completados.
 
 #### 4.6.1. Conversión binario a BCD
 
@@ -144,6 +144,8 @@ El selector es combinacional. Recibe valores de crédito y resultado de 10 bits 
 
 La multiplexación utiliza un contador de **18 bits** para el funcionamiento previsto en la FPGA. Con un reloj de **27 MHz**, el ciclo completo de cuatro dígitos se repite aproximadamente a **103 Hz**. En los testbenches se redujo el parámetro de refresco para facilitar la observación de las transiciones.
 
+Para la implementación física se utilizó un display 5643AS-1 de cuatro dígitos y cátodo común, controlado mediante cuatro transistores NPN 2N2222 para la selección de dígitos. Se emplearon resistencias de 220 Ω para limitar la corriente de los segmentos y resistencias de 1 kΩ en las bases de los transistores.
+
 #### 4.6.4. LEDs indicadores
 
 `leds_estado.sv` controla siete salidas:
@@ -152,7 +154,7 @@ La multiplexación utiliza un contador de **18 bits** para el funcionamiento pre
 - `led_agotado[2:0]`: refleja el estado de agotamiento de los productos.
 - `led_devolucion`: indica una operación de devolución.
 
-Los indicadores se implementaron como salidas activas en alto. Los tiempos durante los cuales deben permanecer encendidos dependerán de la FSM definitiva.
+Los indicadores se implementaron como salidas activas en alto y se conectaron a siete LEDs externos mediante resistencias limitadoras de corriente.
 
 #### 4.6.5. Integración del subsistema
 
@@ -171,6 +173,14 @@ El módulo `salidas_top.sv` reúne el display y los LEDs. Su interfaz actualment
 | `agotados` | 3 | Indicadores de productos agotados |
 
 Las salidas son `dig_sel[3:0]`, `seg[6:0]`, `led_entrega[2:0]`, `led_agotado[2:0]` y `led_devolucion`.
+
+El subsistema se integró con los módulos de entradas y control mediante top_expendedora.sv, que conecta las señales del núcleo de compra con la visualización y los indicadores.
+
+En las pruebas individuales del subsistema de salidas se aprobaron 22 de 22 verificaciones. Posteriormente, el sistema completo superó 32 de 32 verificaciones en su testbench integrado.
+
+La implementación final se sintetizó mediante Yosys y se realizó la colocación y el ruteo mediante nextpnr-gowin para la FPGA Tang Nano 9K. El análisis temporal reportó una frecuencia máxima estimada de 34.14 MHz, cumpliendo el requisito de operación de 27 MHz.
+
+Finalmente, el subsistema fue programado y probado físicamente, verificando la visualización correcta de los productos, el crédito, el vuelto y las devoluciones, así como la activación de los indicadores LED correspondientes.
 
 ## 5. Simulación funcional
 
@@ -191,8 +201,8 @@ Los casos incluyeron selección de productos A, B y C, presentación de crédito
 
 Se generó `tb_salidas_top.vcd` para observar las transiciones de las principales señales del subsistema. Se verificó el avance del contador de refresco (`q_reg`), la selección de los dígitos (`dig_sel`), los patrones de segmentos (`seg`) y la activación de los indicadores LED. En la simulación integrada se empleó una configuración reducida del contador de refresco (`N = 4`) para acelerar el barrido.
 
-<!-- PENDIENTE: guardar la captura real en una carpeta del repositorio y actualizar esta ruta. -->
-<!-- ![Formas de onda del subsistema de salidas](imagenes/simulaciones/tb_salidas_top.png) -->
+<img width="1600" height="851" alt="image" src="https://github.com/user-attachments/assets/03881717-35f7-4c55-b6ab-3c34ef6bcb28" />
+
 
 ### 5.3. Comandos empleados
 
